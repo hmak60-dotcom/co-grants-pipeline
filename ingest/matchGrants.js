@@ -155,6 +155,38 @@ function isCandidateGrant(grant, now = new Date()) {
   return eligibilityVerdict(grant).allowed;
 }
 
+/**
+ * SCHOOL RELEVANCE (a score multiplier, never an exclusion)
+ * Catches grants that pass the eligibility check but have nothing to do with
+ * schools. Missing text is never held against a grant:
+ *   - CDE grants are school-related by definition        -> 1.0
+ *   - real text (description/eligibility) with school terms -> 1.0 (2+) / 0.85 (1)
+ *   - real text with NO school terms                      -> 0.4
+ *   - little/no text: judged on title only                -> 1.0 if title has a
+ *     school term, else 0.9 (a mild nudge, not a penalty that buries it)
+ */
+const SCHOOL_TERMS = [
+  /\bstudents?\b/, /\bteachers?\b/, /\bclassrooms?\b/, /\bk-?12\b/, /\bschools?\b/,
+  /\beducators?\b/, /\bcurricul/, /\bliteracy\b/, /\bafter-?school\b/, /\bcareer and technical\b/,
+  /\bpre-?k\b/, /\bkindergarten\b/, /\bstem\b/, /\bcounselors?\b/, /\binstruction/,
+  /\blearners?\b/, /\bprincipals?\b/, /\bprofessional development\b/, /\bearly childhood\b/,
+];
+
+function schoolRelevanceMultiplier(grant) {
+  const source = String(grant.source_name || "").toLowerCase();
+  if (source.includes("cde")) return 1;
+
+  const title = String(grant.title || "").toLowerCase();
+  const body = `${grant.description || ""} ${grant.eligibility_requirements || ""}`.toLowerCase().trim();
+  const count = (t) => SCHOOL_TERMS.filter((p) => p.test(t)).length;
+
+  if (body.length < 60) {
+    return count(title) >= 1 ? 1 : 0.9;
+  }
+  const n = count(`${title} ${body}`);
+  return n >= 2 ? 1 : n === 1 ? 0.85 : 0.4;
+}
+
 function computeNeedLevels(district, benchmark) {
   return NEED_DIMENSIONS.map((dim) => ({ ...dim, score: dim.level(district, benchmark) }));
 }
@@ -180,7 +212,8 @@ function computeMatchScore(district, grant, benchmark, maxGrantAmount) {
   const amount = grant.possible_funding_amount || 0;
   const amountComponent = Math.log10(amount + 1) / Math.log10(maxGrantAmount + 1);
 
-  const matchScore = NEED_WEIGHT * needComponent + AMOUNT_WEIGHT * amountComponent;
+  const relevance = schoolRelevanceMultiplier(grant);
+  const matchScore = (NEED_WEIGHT * needComponent + AMOUNT_WEIGHT * amountComponent) * relevance;
 
   // Build a short, human-readable reason string for transparency
   const matchedDims = levels.filter((dim) => dim.score != null && dim.score >= 2 && dim.tags.some((t) => focusAreas.includes(t)));
@@ -261,4 +294,4 @@ export async function upsertMatches(matchRows) {
 
   return { inserted, failed };
 }
-export { isCandidateGrant, isExpired, eligibilityVerdict, parseDeadline };
+export { schoolRelevanceMultiplier, isCandidateGrant, isExpired, eligibilityVerdict, parseDeadline };
