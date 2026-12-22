@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LineItem — Colorado District Funding & Grant Match</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+:root{
+  --ink:#1B2A3D;
+  --ink-soft:#48566A;
+  --paper:#F6F3EC;
+  --paper-raised:#FFFEFA;
+  --rule:#DCD5C0;
+  --amber:#C98A3D;
+  --amber-deep:#9C691F;
+  --teal:#3F7464;
+  --rust:#B3452D;
+  --rust-soft:#E8C9BD;
+}
+*{box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  margin:0;
+  background:var(--paper);
+  color:var(--ink);
+  font-family:'Inter',sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.mono{font-family:'IBM Plex Mono',monospace;}
+.wrap{max-width:1180px;margin:0 auto;padding:0 32px;}
+
+/* ===== Header ===== */
+header.top{
+  border-bottom:1px solid var(--rule);
+  padding:28px 0 0;
+  background:var(--paper);
+  position:sticky;top:0;z-index:50;
+  backdrop-filter:blur(6px);
+}
+.top-inner{display:flex;align-items:baseline;justify-content:space-between;padding-bottom:18px;flex-wrap:wrap;gap:10px;}
+.brand{display:flex;align-items:baseline;gap:10px;}
+.brand .mark{font-family:'Fraunces',serif;font-weight:700;font-size:26px;letter-spacing:-0.01em;}
+.brand .tag{font-size:12px;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;letter-spacing:.04em;text-transform:uppercase;}
+.top-meta{font-size:12px;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;text-align:right;}
+
+/* ===== District search (replaces fixed tab strip — scales to 180+ districts) ===== */
+.search-zone{padding:18px 0 22px;border-top:1px solid var(--rule);position:relative;}
+.search-box{position:relative;max-width:520px;}
+.search-input{
+  width:100%;padding:13px 44px 13px 16px;font-size:15px;font-family:'Inter',sans-serif;
+  border:1px solid var(--rule);border-radius:2px;background:var(--paper-raised);color:var(--ink);
+  outline:none;transition:border-color .15s ease;
+}
+.search-input:focus{border-color:var(--amber);}
+.search-icon{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--ink-soft);font-size:15px;pointer-events:none;}
+.search-results{
+  position:absolute;top:calc(100% + 6px);left:0;right:0;background:var(--paper-raised);
+  border:1px solid var(--rule);border-radius:2px;max-height:340px;overflow-y:auto;z-index:60;
+  box-shadow:0 8px 24px rgba(27,42,61,0.10);display:none;
+}
+.search-results.show{display:block;}
+.search-result{padding:11px 16px;cursor:pointer;border-bottom:1px solid var(--rule);transition:background .12s ease;}
+.search-result:last-child{border-bottom:none;}
+.search-result:hover, .search-result.kbd-active{background:#FBF8F0;}
+.search-result .rname{font-size:14px;font-weight:600;}
+.search-result .rmeta{font-size:11.5px;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;margin-top:2px;}
+.search-empty{padding:16px;font-size:13px;color:var(--ink-soft);}
+.current-pick{
+  margin-top:12px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink-soft);
+}
+.current-pick strong{color:var(--ink);font-family:'Fraunces',serif;font-size:15px;font-weight:600;}
+.clear-pick{
+  background:none;border:1px solid var(--rule);color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;
+  font-size:11px;padding:4px 9px;border-radius:2px;cursor:pointer;
+}
+.clear-pick:hover{border-color:var(--rust);color:var(--rust);}
+
+main{padding:48px 0 90px;}
+section{margin-bottom:64px;}
+
+.eyebrow{font-family:'IBM Plex Mono',monospace;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--amber-deep);margin:0 0 10px;}
+h1.hero-head{font-family:'Fraunces',serif;font-weight:600;font-size:clamp(28px,4vw,44px);line-height:1.1;margin:0 0 14px;letter-spacing:-0.01em;}
+.hero-head em{color:var(--rust);font-style:normal;}
+.hero-sub{font-size:15.5px;color:var(--ink-soft);max-width:680px;line-height:1.55;margin:0;}
+
+.placeholder-state{
+  border:1px dashed var(--rule);border-radius:2px;padding:50px 30px;text-align:center;background:var(--paper-raised);
+}
+.placeholder-state h2{font-family:'Fraunces',serif;font-size:20px;margin:0 0 8px;}
+.placeholder-state p{color:var(--ink-soft);font-size:13.5px;margin:0;max-width:420px;margin:0 auto;}
+
+.hero-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:36px;margin-top:36px;align-items:start;}
+@media (max-width:880px){.hero-grid{grid-template-columns:1fr;}}
+
+.gap-card{background:var(--paper-raised);border:1px solid var(--rule);border-radius:2px;padding:28px 30px 30px;}
+.gap-card h3{font-family:'Fraunces',serif;font-size:18px;margin:0 0 4px;font-weight:600;}
+.gap-card .gap-line{font-size:12.5px;color:var(--ink-soft);margin-bottom:22px;}
+.bar-row{margin-bottom:18px;}
+.bar-label{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px;font-family:'IBM Plex Mono',monospace;color:var(--ink-soft);}
+.bar-label strong{color:var(--ink);font-weight:600;}
+.bar-track{height:14px;background:#EDE8DA;border-radius:1px;position:relative;overflow:hidden;}
+.bar-fill{height:100%;border-radius:1px;transition:width 1s cubic-bezier(.22,1,.36,1);}
+.bar-fill.actual{background:var(--ink);}
+.bar-fill.bench{background:var(--ink-soft);opacity:.45;}
+.gap-readout{display:flex;align-items:baseline;gap:10px;margin-top:22px;padding-top:18px;border-top:1px dashed var(--rule);}
+.gap-readout .gnum{font-family:'IBM Plex Mono',monospace;font-size:30px;font-weight:600;}
+.gap-readout .glabel{font-size:12.5px;color:var(--ink-soft);}
+.gap-readout.deficit .gnum{color:var(--rust);}
+.gap-readout.surplus .gnum{color:var(--teal);}
+
+.stat-ledger{border:1px solid var(--rule);background:var(--paper-raised);border-radius:2px;}
+.stat-row{display:flex;justify-content:space-between;align-items:baseline;padding:14px 20px;border-bottom:1px solid var(--rule);}
+.stat-row:last-child{border-bottom:none;}
+.stat-row .slabel{font-size:13px;color:var(--ink-soft);}
+.stat-row .sval{font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:600;}
+.funding-mix{display:flex;height:10px;border-radius:1px;overflow:hidden;margin:14px 20px 18px;}
+.funding-mix span{display:block;height:100%;}
+.mix-key{display:flex;gap:16px;padding:0 20px 16px;font-size:11px;font-family:'IBM Plex Mono',monospace;color:var(--ink-soft);flex-wrap:wrap;}
+.mix-key i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px;}
+
+.section-head{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--rule);padding-bottom:12px;margin-bottom:26px;flex-wrap:wrap;gap:8px;}
+.section-head h2{font-family:'Fraunces',serif;font-size:24px;font-weight:600;margin:0;}
+.section-head p{margin:0;font-size:13px;color:var(--ink-soft);max-width:440px;}
+
+.need-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;}
+@media (max-width:760px){.need-grid{grid-template-columns:repeat(2,1fr);}}
+@media (max-width:480px){.need-grid{grid-template-columns:1fr;}}
+.need-card{border:1px solid var(--rule);background:var(--paper-raised);padding:18px 18px 16px;border-radius:2px;}
+.need-card .nname{font-size:13px;font-weight:600;margin-bottom:10px;}
+.need-card .nbasis{font-size:10.5px;color:var(--ink-soft);margin-bottom:10px;font-family:'IBM Plex Mono',monospace;}
+.need-dots{display:flex;gap:5px;margin-bottom:10px;}
+.need-dots i{width:18px;height:7px;background:#EDE8DA;border-radius:1px;}
+.need-dots i.on{background:var(--rust);}
+.need-dots i.on.med{background:var(--amber);}
+.need-level{font-family:'IBM Plex Mono',monospace;font-size:11.5px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;}
+
+.console{
+  border:1px solid var(--ink);background:var(--ink);color:var(--paper);border-radius:2px;
+  padding:26px 30px 28px;display:grid;grid-template-columns:1fr 1fr;gap:30px;align-items:center;
+}
+@media (max-width:760px){.console{grid-template-columns:1fr;}}
+.console h3{font-family:'Fraunces',serif;font-size:17px;margin:0 0 4px;font-weight:600;}
+.console p.desc{font-size:12.5px;color:#C3CCD8;margin:0 0 18px;max-width:380px;line-height:1.5;}
+.slider-block{margin-bottom:14px;}
+.slider-block:last-child{margin-bottom:0;}
+.slider-top{display:flex;justify-content:space-between;font-size:12px;font-family:'IBM Plex Mono',monospace;margin-bottom:8px;color:#C3CCD8;}
+.slider-top strong{color:var(--paper);}
+input[type=range]{width:100%;-webkit-appearance:none;appearance:none;height:3px;background:#3C4D63;border-radius:2px;outline:none;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--amber);cursor:pointer;border:2px solid var(--ink);}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--amber);cursor:pointer;border:2px solid var(--ink);}
+.console-readout{font-family:'IBM Plex Mono',monospace;font-size:12px;color:#C3CCD8;border-left:1px solid #3C4D63;padding-left:30px;}
+@media (max-width:760px){.console-readout{border-left:none;padding-left:0;border-top:1px solid #3C4D63;padding-top:18px;}}
+.console-readout .formula{color:var(--paper);font-size:13px;margin-bottom:10px;}
+.reset-btn{margin-top:14px;background:none;border:1px solid #3C4D63;color:#C3CCD8;font-family:'IBM Plex Mono',monospace;font-size:11px;padding:7px 12px;border-radius:2px;cursor:pointer;letter-spacing:.03em;}
+.reset-btn:hover{border-color:var(--amber);color:var(--paper);}
+
+/* Grant filter bar above match list */
+.match-toolbar{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;align-items:center;}
+.filter-input{flex:1;min-width:220px;padding:10px 14px;font-size:13.5px;font-family:'Inter',sans-serif;border:1px solid var(--rule);border-radius:2px;background:var(--paper-raised);outline:none;}
+.filter-input:focus{border-color:var(--amber);}
+.filter-select{padding:10px 12px;font-size:13px;font-family:'Inter',sans-serif;border:1px solid var(--rule);border-radius:2px;background:var(--paper-raised);color:var(--ink);outline:none;cursor:pointer;}
+.result-count{font-size:12px;font-family:'IBM Plex Mono',monospace;color:var(--ink-soft);white-space:nowrap;}
+
+.match-list{display:flex;flex-direction:column;gap:0;border:1px solid var(--rule);background:var(--paper-raised);border-radius:2px;}
+.match-card{display:grid;grid-template-columns:50px 1fr 130px 150px 28px;gap:18px;align-items:center;padding:18px 22px;border-bottom:1px solid var(--rule);cursor:pointer;transition:background .15s ease;}
+.match-card:last-child{border-bottom:none;}
+.match-card:hover{background:#FBF8F0;}
+.match-rank{font-family:'Fraunces',serif;font-size:22px;font-weight:600;color:var(--ink-soft);}
+.match-card.rank-1 .match-rank{color:var(--amber-deep);}
+.match-main .mtitle{font-size:14.5px;font-weight:600;margin-bottom:4px;}
+.match-main .mmeta{font-size:11.5px;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;}
+.match-amount{font-family:'IBM Plex Mono',monospace;font-size:14px;text-align:right;font-weight:600;}
+.match-score-wrap{display:flex;flex-direction:column;gap:5px;}
+.match-score-bar{height:6px;background:#EDE8DA;border-radius:3px;overflow:hidden;}
+.match-score-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--amber),var(--rust));}
+.match-score-num{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink-soft);}
+.chevron{transition:transform .2s ease;color:var(--ink-soft);font-size:13px;text-align:center;}
+.match-card.open .chevron{transform:rotate(180deg);}
+.match-detail{grid-column:1 / -1;padding-top:14px;margin-top:6px;border-top:1px dashed var(--rule);font-size:13px;color:var(--ink-soft);line-height:1.6;display:none;}
+.match-card.open .match-detail{display:block;}
+.match-detail .dl{display:flex;gap:24px;flex-wrap:wrap;margin-top:8px;font-family:'IBM Plex Mono',monospace;font-size:11.5px;}
+.match-detail .dl span b{display:block;color:var(--ink);font-size:12.5px;margin-top:2px;max-width:280px;}
+.no-matches{padding:30px 22px;text-align:center;color:var(--ink-soft);font-size:13.5px;}
+
+@media (max-width:680px){
+  .match-card{grid-template-columns:34px 1fr 28px;grid-template-areas:"rank main chev" "amt amt amt" "score score score" "detail detail detail";}
+  .match-amount{grid-area:amt;text-align:left;}
+  .match-score-wrap{grid-area:score;}
+  .match-rank{grid-area:rank;}
+  .match-main{grid-area:main;}
+  .chevron{grid-area:chev;}
+  .match-detail{grid-area:detail;}
+}
+
+footer{border-top:1px solid var(--rule);padding:30px 0 50px;}
+footer p{font-size:12px;color:var(--ink-soft);max-width:700px;line-height:1.6;font-family:'IBM Plex Mono',monospace;}
+
+.fade-in{animation:fadeIn .5s ease both;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important;}}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px;}
+
+.loading-state{padding:60px 0;text-align:center;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;font-size:13px;}
+.error-state{padding:30px;border:1px solid var(--rust-soft);background:#FBF1EE;border-radius:2px;color:var(--rust);font-size:13.5px;}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <div class="brand">
+      <span class="mark">LineItem</span>
+      <span class="tag">Colorado Funding &amp; Grant Match</span>
+    </div>
+    <div class="top-meta" id="top-meta">Loading dataset&hellip;</div>
+  </div>
+  <div class="wrap search-zone">
+    <div class="search-box">
+      <input type="text" class="search-input" id="district-search" placeholder="Search 180+ Colorado districts by name or county&hellip;" autocomplete="off">
+      <span class="search-icon">&#8981;</span>
+      <div class="search-results" id="search-results"></div>
+    </div>
+    <div class="current-pick" id="current-pick" style="display:none;">
+      Currently viewing <strong id="current-pick-name"></strong>
+      <button class="clear-pick" id="clear-pick">Clear</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div id="loading-block" class="loading-state">Loading districts and grants from Supabase&hellip;</div>
+  <div id="error-block" style="display:none;"></div>
+
+  <div id="app-content" style="display:none;">
+
+    <section id="hero-section">
+      <div id="placeholder-state" class="placeholder-state" style="display:none;">
+        <h2>Search for a district to begin</h2>
+        <p>Pick any Colorado school district above to see its funding gap, need profile, and ranked grant matches.</p>
+      </div>
+      <div id="hero-body">
+        <p class="eyebrow">District snapshot</p>
+        <h1 class="hero-head" id="hero-head">&mdash;</h1>
+        <p class="hero-sub" id="hero-sub"></p>
+
+        <div class="hero-grid">
+          <div class="gap-card">
+            <h3>Per-student revenue vs. benchmark</h3>
+            <div class="gap-line">Benchmark = average per-student revenue across all districts with revenue data</div>
+            <div class="bar-row">
+              <div class="bar-label"><span>This district</span><strong id="bar-actual-label" class="mono"></strong></div>
+              <div class="bar-track"><div class="bar-fill actual" id="bar-actual" style="width:0%"></div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label"><span>Benchmark</span><strong id="bar-bench-label" class="mono"></strong></div>
+              <div class="bar-track"><div class="bar-fill bench" id="bar-bench" style="width:0%"></div></div>
+            </div>
+            <div class="gap-readout" id="gap-readout">
+              <span class="gnum" id="gap-num">&mdash;</span>
+              <span class="glabel" id="gap-label">per student vs. benchmark</span>
+            </div>
+          </div>
+
+          <div class="stat-ledger">
+            <div class="stat-row"><span class="slabel">Enrollment</span><span class="sval mono" id="stat-students"></span></div>
+            <div class="stat-row"><span class="slabel">Total revenue</span><span class="sval mono" id="stat-revenue"></span></div>
+            <div class="stat-row"><span class="slabel">Free/reduced lunch</span><span class="sval mono" id="stat-frl"></span></div>
+            <div class="stat-row"><span class="slabel">English language learners</span><span class="sval mono" id="stat-ell"></span></div>
+            <div class="stat-row"><span class="slabel">Special education</span><span class="sval mono" id="stat-sped"></span></div>
+            <div class="funding-mix" id="funding-mix"></div>
+            <div class="mix-key">
+              <span><i style="background:var(--ink)"></i>Local</span>
+              <span><i style="background:var(--amber)"></i>State</span>
+              <span><i style="background:var(--rust)"></i>Federal</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="needs-section" style="display:none;">
+      <div class="section-head">
+        <h2>Need profile</h2>
+        <p>Estimated from public CDE/Census data — not district self-reported. This drives which grants surface below.</p>
+      </div>
+      <div class="need-grid" id="need-grid"></div>
+    </section>
+
+    <section id="console-section" style="display:none;">
+      <div class="section-head">
+        <h2>Match weighting</h2>
+        <p>Adjust how the matcher balances need severity against grant size. Rankings below update live.</p>
+      </div>
+      <div class="console">
+        <div>
+          <h3>Need vs. dollar size</h3>
+          <p class="desc">Match scores below are pre-computed nightly by the data pipeline using a fixed 70% need / 30% award-size weighting, then stored — not recalculated live in your browser. This keeps the page fast even with hundreds of grants.</p>
+          <div class="slider-block">
+            <div class="slider-top"><span>Need weight (fixed)</span><strong>70%</strong></div>
+            <input type="range" min="0" max="100" value="70" disabled style="opacity:.5;cursor:not-allowed;">
+          </div>
+          <div class="slider-block">
+            <div class="slider-top"><span>Amount weight (fixed)</span><strong>30%</strong></div>
+            <input type="range" min="0" max="100" value="30" disabled style="opacity:.5;cursor:not-allowed;">
+          </div>
+        </div>
+        <div class="console-readout">
+          <div class="formula">Match Score = (Need&nbsp;&times;&nbsp;0.70) + (Amount&nbsp;&times;&nbsp;0.30)</div>
+          Need component scales from how many of a grant's focus areas overlap with this district's highest-severity needs (free/reduced lunch rate, ELL rate, special ed rate, gifted services capacity, per-pupil revenue vs. benchmark, and rural/small-district setting). Amount component is log-scaled against the largest grant tracked.
+        </div>
+      </div>
+    </section>
+
+    <section id="matches-section">
+      <div class="section-head">
+        <h2>Ranked grant matches</h2>
+        <p>Click a row for eligibility, deadline, and full description.</p>
+      </div>
+      <div class="match-toolbar">
+        <input type="text" class="filter-input" id="grant-filter" placeholder="Filter by keyword, funder, or category&hellip;">
+        <select class="filter-select" id="category-filter"><option value="">All categories</option></select>
+        <span class="result-count" id="result-count"></span>
+      </div>
+      <div class="match-list" id="match-list"></div>
+    </section>
+
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Need ratings are computed estimates from public CDE/Census data, not district self-reports — see each need card's basis line for the source field. Match scoring is a planning aid, not a funding guarantee. Verify eligibility, deadlines, and award amounts directly with each funder before applying. Data refreshes automatically from an underlying pipeline; "Total revenue" and need figures may be null for districts CDE hasn't published current data for.</p>
+  </div>
+</footer>
+
+<script>
+/* ============================================================
+   CONFIGURATION — fill these in with your real Supabase values
+   ============================================================ */
+const SUPABASE_URL = "https://zprvtixmoevtiplsjeuz.supabase.co"
+const SUPABASE_ANON_KEY = "sb_publishable_89KVVbOIvM1nZLuENkG6pw_jFA-9Uj0"; // the public anon key, NOT the service role key
+
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+/* ============================================================
+   NEED DIMENSIONS — each tied to a real column + real grant tags
+   ============================================================ */
+const NEED_DIMENSIONS = [
+  {
+    key: 'equity', label: 'Equity & economic need', basis: 'Free/reduced lunch rate',
+    tags: ['equity', 'community_support'],
+    level(d){ const v=d.frl_rate; if(v==null) return null; return v>55?3:v>30?2:1; }
+  },
+  {
+    key: 'ell', label: 'English language learners', basis: 'ELL rate',
+    tags: ['ell'],
+    level(d){ const v=d.ell_rate; if(v==null) return null; return v>25?3:v>10?2:1; }
+  },
+  {
+    key: 'sped', label: 'Special education', basis: 'Special ed rate',
+    tags: ['special_education'],
+    level(d){ const v=d.special_education_rate; if(v==null) return null; return v>15?3:v>10?2:1; }
+  },
+  {
+    key: 'gifted', label: 'Gifted & talented capacity', basis: 'Gifted ID rate (inverse)',
+    tags: ['equity', 'research'],
+    level(d){ const v=d.gifted_rate; if(v==null) return null; return v<5?3:v<10?2:1; }
+  },
+  {
+    key: 'operating', label: 'Operating capacity', basis: 'Per-pupil revenue vs. benchmark',
+    tags: ['school_improvement', 'community_support'],
+    level(d, benchmark){ const v=d.per_pupil_revenue; if(v==null||!benchmark) return null; const ratio=v/benchmark; return ratio<0.85?3:ratio<1.0?2:1; }
+  },
+  {
+    key: 'rural', label: 'Rural & workforce access', basis: 'District setting',
+    tags: ['workforce', 'career_readiness'],
+    level(d){ const s=(d.districtSetting||'').toLowerCase(); if(!s) return null; if(s.includes('rural')) return 3; if(s.includes('town')) return 2; return 1; }
+  },
+];
+
+/* ============================================================
+   STATE
+   ============================================================ */
+let allDistricts = [];
+let allGrants = [];
+let activeDistrict = null;
+let needWeight = 0.7, amountWeight = 0.3;
+let openCardKey = null;
+let benchmarkPerPupil = null;
+let maxGrantAmount = 1;
+let kbdIndex = -1;
+let searchMatches = [];
+let currentDistrictMatches = []; // real precomputed matches from district_grant_matches, loaded per selected district
+
+/* ============================================================
+   FORMATTERS
+   ============================================================ */
+function fmtMoney(n, opts={}){
+  if(n==null || isNaN(n)) return '—';
+  if(opts.compact){
+    if(Math.abs(n)>=1000000) return '$' + (n/1000000).toFixed(n%1000000===0?0:1) + 'M';
+    if(Math.abs(n)>=1000) return '$' + (n/1000).toFixed(0) + 'K';
+  }
+  return '$' + Math.round(n).toLocaleString('en-US');
+}
+function fmtNum(n){ return n==null ? '—' : Math.round(n).toLocaleString('en-US'); }
+function fmtPct(n){ return n==null ? '—' : n.toFixed(1)+'%'; }
+
+/* ============================================================
+   DATA LOADING
+   ============================================================ */
+async function loadData(){
+  try{
+    const [districtsRes, grantsRes] = await Promise.all([
+      sb.from('districts').select('*'),
+      sb.from('grants').select('*').eq('status', 'active'),
+    ]);
+
+    if(districtsRes.error) throw districtsRes.error;
+    if(grantsRes.error) throw grantsRes.error;
+
+    allDistricts = (districtsRes.data || []).map(d => ({
+      ...d,
+      displayEnrollment: d.total_enrollment ?? d.enrollment ?? null,
+      districtSetting: d.raw_source_payload && d.raw_source_payload['District Setting'] ? d.raw_source_payload['District Setting'] : null,
+    })).filter(d => d.name);
+
+    allGrants = (grantsRes.data || []).map(g => ({
+      ...g,
+      focus_area: Array.isArray(g.focus_area) ? g.focus_area : [],
+    }));
+
+    const withPerPupil = allDistricts.filter(d => d.per_pupil_revenue != null);
+    benchmarkPerPupil = withPerPupil.length
+      ? withPerPupil.reduce((s,d)=>s+d.per_pupil_revenue,0)/withPerPupil.length
+      : null;
+
+    maxGrantAmount = Math.max(1, ...allGrants.map(g=>g.possible_funding_amount||0));
+
+    document.getElementById('top-meta').textContent =
+      `${allDistricts.length} districts \u00b7 ${allGrants.length} active grants tracked`;
+
+    populateCategoryFilter();
+    document.getElementById('loading-block').style.display = 'none';
+    document.getElementById('app-content').style.display = 'block';
+    document.getElementById('placeholder-state').style.display = 'block';
+    document.getElementById('hero-body').style.display = 'none';
+    renderGrantList(); // show all grants even before a district is picked
+  }catch(err){
+    document.getElementById('loading-block').style.display = 'none';
+    const eb = document.getElementById('error-block');
+    eb.style.display = 'block';
+    eb.innerHTML = `<div class="error-state"><strong>Couldn't load data.</strong> ${escapeHtml(err.message || String(err))}<br><br>Check that SUPABASE_URL and SUPABASE_ANON_KEY are filled in correctly at the top of this file, and that Row Level Security has a public read policy on the districts and grants tables.</div>`;
+  }
+}
+
+function escapeHtml(s){
+  const div = document.createElement('div');
+  div.textContent = s;
+  return div.innerHTML;
+}
+
+function populateCategoryFilter(){
+  const cats = [...new Set(allGrants.map(g=>g.category).filter(Boolean))].sort();
+  const sel = document.getElementById('category-filter');
+  cats.forEach(c=>{
+    const opt = document.createElement('option');
+    opt.value = c; opt.textContent = c;
+    sel.appendChild(opt);
+  });
+}
+
+/* ============================================================
+   SEARCH
+   ============================================================ */
+const searchInput = document.getElementById('district-search');
+const searchResults = document.getElementById('search-results');
+
+searchInput.addEventListener('input', ()=>{
+  const q = searchInput.value.trim().toLowerCase();
+  kbdIndex = -1;
+  if(!q){ searchResults.classList.remove('show'); return; }
+  searchMatches = allDistricts
+    .filter(d => d.name.toLowerCase().includes(q) || (d.county||'').toLowerCase().includes(q))
+    .slice(0, 10);
+  renderSearchResults();
+});
+
+searchInput.addEventListener('keydown', e=>{
+  if(!searchResults.classList.contains('show')) return;
+  if(e.key === 'ArrowDown'){ e.preventDefault(); kbdIndex = Math.min(kbdIndex+1, searchMatches.length-1); renderSearchResults(); }
+  else if(e.key === 'ArrowUp'){ e.preventDefault(); kbdIndex = Math.max(kbdIndex-1, 0); renderSearchResults(); }
+  else if(e.key === 'Enter'){ e.preventDefault(); if(searchMatches[kbdIndex]) selectDistrict(searchMatches[kbdIndex]); }
+  else if(e.key === 'Escape'){ searchResults.classList.remove('show'); }
+});
+
+document.addEventListener('click', e=>{
+  if(!e.target.closest('.search-box')) searchResults.classList.remove('show');
+});
+
+function renderSearchResults(){
+  if(!searchMatches.length){
+    searchResults.innerHTML = `<div class="search-empty">No districts match that search.</div>`;
+    searchResults.classList.add('show');
+    return;
+  }
+  searchResults.innerHTML = searchMatches.map((d,i)=>`
+    <div class="search-result ${i===kbdIndex?'kbd-active':''}" data-idx="${i}">
+      <div class="rname">${escapeHtml(d.name)}</div>
+      <div class="rmeta">${escapeHtml(d.county||'County unknown')} \u00b7 ${fmtNum(d.displayEnrollment)} students</div>
+    </div>`).join('');
+  searchResults.classList.add('show');
+  searchResults.querySelectorAll('.search-result').forEach(el=>{
+    el.addEventListener('click', ()=> selectDistrict(searchMatches[+el.dataset.idx]));
+  });
+}
+
+/**
+ * Pulls this district's pre-computed top matches directly from
+ * district_grant_matches (already scored and ranked by the pipeline) —
+ * no client-side recalculation needed. match_score is stored 0-1, so we
+ * convert to a 0-100 display scale here.
+ */
+async function fetchMatchesForDistrict(districtId){
+  const { data, error } = await sb
+    .from('district_grant_matches')
+    .select('match_score, match_reason, grants(*)')
+    .eq('district_id', districtId)
+    .order('match_score', { ascending: false });
+
+  if(error){
+    console.error('Failed to load matches:', error.message);
+    return [];
+  }
+
+  return (data || [])
+    .filter(row => row.grants) // guard against a grant having been deleted since matches were computed
+    .map(row => ({
+      ...row.grants,
+      focus_area: Array.isArray(row.grants.focus_area) ? row.grants.focus_area : [],
+      matchScore: row.match_score * 100,
+      matchReason: row.match_reason,
+    }));
+}
+
+async function selectDistrict(d){
+  activeDistrict = d;
+  openCardKey = null;
+  searchInput.value = '';
+  searchResults.classList.remove('show');
+  document.getElementById('current-pick').style.display = 'flex';
+  document.getElementById('current-pick-name').textContent = d.name;
+  document.getElementById('placeholder-state').style.display = 'none';
+  document.getElementById('hero-body').style.display = 'block';
+  document.getElementById('needs-section').style.display = 'block';
+  document.getElementById('console-section').style.display = 'block';
+
+  document.getElementById('result-count').textContent = 'Loading matches\u2026';
+  currentDistrictMatches = await fetchMatchesForDistrict(d.id);
+  renderAll();
+}
+
+document.getElementById('clear-pick').addEventListener('click', ()=>{
+  activeDistrict = null;
+  currentDistrictMatches = [];
+  document.getElementById('current-pick').style.display = 'none';
+  document.getElementById('placeholder-state').style.display = 'block';
+  document.getElementById('hero-body').style.display = 'none';
+  document.getElementById('needs-section').style.display = 'none';
+  document.getElementById('console-section').style.display = 'none';
+  renderGrantList();
+});
+
+/* ============================================================
+   HERO / NEEDS RENDERING
+   ============================================================ */
+function renderHero(d){
+  document.getElementById('hero-head').textContent = d.name;
+  const bits = [];
+  if(d.displayEnrollment!=null) bits.push(`${fmtNum(d.displayEnrollment)} students enrolled`);
+  if(d.frl_rate!=null) bits.push(`${fmtPct(d.frl_rate)} free/reduced lunch`);
+  if(d.ell_rate!=null) bits.push(`${fmtPct(d.ell_rate)} English language learners`);
+  document.getElementById('hero-sub').textContent = bits.length ? bits.join(', ') + '.' : 'Limited public data available for this district yet.';
+
+  const psr = d.per_pupil_revenue;
+  if(psr!=null && benchmarkPerPupil){
+    const maxBar = Math.max(psr, benchmarkPerPupil) * 1.15;
+    requestAnimationFrame(()=>{
+      document.getElementById('bar-actual').style.width = (psr/maxBar*100)+'%';
+      document.getElementById('bar-bench').style.width = (benchmarkPerPupil/maxBar*100)+'%';
+    });
+    document.getElementById('bar-actual-label').textContent = fmtMoney(psr);
+    document.getElementById('bar-bench-label').textContent = fmtMoney(Math.round(benchmarkPerPupil));
+    const gap = psr - benchmarkPerPupil;
+    const gapEl = document.getElementById('gap-readout');
+    gapEl.className = 'gap-readout ' + (gap<0?'deficit':'surplus');
+    document.getElementById('gap-num').textContent = (gap<0?'\u2212':'+') + fmtMoney(Math.abs(Math.round(gap)));
+    document.getElementById('gap-label').textContent = gap<0 ? 'below benchmark, per student' : 'above benchmark, per student';
+  } else {
+    document.getElementById('bar-actual').style.width = '0%';
+    document.getElementById('bar-bench').style.width = '0%';
+    document.getElementById('bar-actual-label').textContent = '—';
+    document.getElementById('bar-bench-label').textContent = fmtMoney(benchmarkPerPupil ? Math.round(benchmarkPerPupil) : null);
+    document.getElementById('gap-readout').className = 'gap-readout';
+    document.getElementById('gap-num').textContent = '—';
+    document.getElementById('gap-label').textContent = 'per-pupil revenue not yet available for this district';
+  }
+
+  document.getElementById('stat-students').textContent = fmtNum(d.displayEnrollment);
+  document.getElementById('stat-revenue').textContent = fmtMoney(d.total_revenue,{compact:true});
+  document.getElementById('stat-frl').textContent = fmtPct(d.frl_rate);
+  document.getElementById('stat-ell').textContent = fmtPct(d.ell_rate);
+  document.getElementById('stat-sped').textContent = fmtPct(d.special_education_rate);
+
+  const total = (d.local_revenue||0)+(d.state_revenue||0)+(d.federal_revenue||0);
+  const mix = document.getElementById('funding-mix');
+  if(total > 0){
+    const lp = (d.local_revenue||0)/total*100, sp=(d.state_revenue||0)/total*100, fp=(d.federal_revenue||0)/total*100;
+    mix.innerHTML = `<span style="width:${lp}%;background:var(--ink)"></span><span style="width:${sp}%;background:var(--amber)"></span><span style="width:${fp}%;background:var(--rust)"></span>`;
+  } else {
+    mix.innerHTML = `<span style="width:100%;background:#EDE8DA"></span>`;
+  }
+}
+
+function computeNeedLevels(d){
+  return NEED_DIMENSIONS.map(dim => ({...dim, score: dim.level(d, benchmarkPerPupil)}));
+}
+
+function renderNeeds(d){
+  const levels = computeNeedLevels(d);
+  const grid = document.getElementById('need-grid');
+  grid.innerHTML = levels.map(dim=>{
+    const score = dim.score;
+    const labelText = score==null ? 'No data' : score===3 ? 'High' : score===2 ? 'Medium' : 'Low';
+    let dots = '';
+    for(let i=1;i<=3;i++){
+      let cls = score!=null && i<=score ? (score===3?'on':'on med') : '';
+      dots += `<i class="${cls}"></i>`;
+    }
+    return `<div class="need-card">
+      <div class="nname">${dim.label}</div>
+      <div class="nbasis">${dim.basis}</div>
+      <div class="need-dots">${dots}</div>
+      <div class="need-level">${labelText}</div>
+    </div>`;
+  }).join('');
+}
+
+/* ============================================================
+   GRANT LIST RENDERING (with filter toolbar)
+   ============================================================ */
+function getFilteredSortedGrants(){
+  const keyword = document.getElementById('grant-filter').value.trim().toLowerCase();
+  const category = document.getElementById('category-filter').value;
+
+  // When a district is selected, use its real precomputed matches (already
+  // sorted by match_score from the database). Otherwise, fall back to all
+  // active grants ranked by size as a neutral, no-district-picked default.
+  let list;
+  if(activeDistrict){
+    list = currentDistrictMatches;
+  } else {
+    list = allGrants.map(g => ({
+      ...g,
+      matchScore: (Math.log10((g.possible_funding_amount||0)+1) / Math.log10(maxGrantAmount+1)) * 100,
+      matchReason: null,
+    }));
+  }
+
+  if(keyword){
+    list = list.filter(g =>
+      (g.title||'').toLowerCase().includes(keyword) ||
+      (g.funding_source||'').toLowerCase().includes(keyword) ||
+      (g.description||'').toLowerCase().includes(keyword)
+    );
+  }
+  if(category){ list = list.filter(g => g.category === category); }
+
+  return [...list].sort((a,b)=>b.matchScore-a.matchScore);
+}
+
+function renderGrantList(){
+  const matches = getFilteredSortedGrants().slice(0, 50);
+  const list = document.getElementById('match-list');
+  document.getElementById('result-count').textContent = `${matches.length} shown`;
+
+  if(!matches.length){
+    list.innerHTML = `<div class="no-matches">No grants match these filters. Try a different keyword or category.</div>`;
+    return;
+  }
+
+  list.innerHTML = matches.map((g,i)=>{
+    const key = g.id;
+    const isOpen = key===openCardKey;
+    const amountText = g.funding_amount_text || (g.possible_funding_amount ? fmtMoney(g.possible_funding_amount,{compact:true}) : 'Varies');
+    return `<div class="match-card rank-${i+1} ${isOpen?'open':''}" data-key="${key}">
+      <div class="match-rank mono">${i+1}</div>
+      <div class="match-main">
+        <div class="mtitle">${escapeHtml(g.title||'Untitled grant')}</div>
+        <div class="mmeta">${escapeHtml(g.category||'Uncategorized')} \u00b7 ${escapeHtml(g.funding_source||g.source_name||'Unknown source')}</div>
+      </div>
+      <div class="match-amount">${escapeHtml(amountText)}</div>
+      <div class="match-score-wrap">
+        <div class="match-score-bar"><i style="width:${Math.max(4,g.matchScore)}%"></i></div>
+        <div class="match-score-num">${activeDistrict?'Fit':'Size rank'} ${g.matchScore.toFixed(0)}/100</div>
+      </div>
+      <div class="chevron">&#9662;</div>
+      <div class="match-detail">
+        ${escapeHtml(g.description||'No description available.')}
+        ${g.matchReason ? `<div style="margin-top:8px;color:var(--amber-deep);font-weight:600;">${escapeHtml(g.matchReason)}</div>` : ''}
+        <div class="dl">
+          <span>Eligibility<b>${escapeHtml(g.eligibility_requirements||'Not specified')}</b></span>
+          <span>Deadline<b>${escapeHtml(g.deadline_text||'Not specified')}</b></span>
+          <span>Listed amount<b>${escapeHtml(g.funding_amount_text||'Varies')}</b></span>
+          <span>Focus areas<b>${escapeHtml((g.focus_area||[]).join(', ')||'None tagged')}</b></span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  list.querySelectorAll('.match-card').forEach(card=>{
+    card.addEventListener('click', ()=>{
+      const key = card.dataset.key;
+      openCardKey = (openCardKey===key) ? null : key;
+      renderGrantList();
+    });
+  });
+}
+
+document.getElementById('grant-filter').addEventListener('input', renderGrantList);
+document.getElementById('category-filter').addEventListener('change', renderGrantList);
+
+/* ============================================================
+   WEIGHT CONSOLE
+   ============================================================ */
+/* Weight console is now informational only — scores are precomputed
+   server-side, so there are no live slider listeners to wire up here. */
+
+function renderAll(){
+  if(!activeDistrict) return;
+  renderHero(activeDistrict);
+  renderNeeds(activeDistrict);
+  renderGrantList();
+}
+
+loadData();
+</script>
+
+</body>
+</html>
