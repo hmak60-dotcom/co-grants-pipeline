@@ -1,23 +1,3 @@
-Normalizedirect · JS
-/**
- * Plain-code normalizer — replaces the Claude-based normalizeWithClaude.js.
- * Works well for Grants.gov since its API already returns structured fields.
- *
- * EDUCATION RELEVANCE FILTER — tightened after real-world testing showed
- * the original single-word list was too loose. Generic words like "district"
- * (matches "congressional district" in boilerplate) and "youth" (matches
- * "youth homelessness" in HUD housing grants) let clearly non-education
- * federal grants slip through — aviation research, surgical trial networks,
- * affordable housing programs were all getting tagged as education-relevant
- * because they happened to contain one stray word.
- *
- * Now uses specific multi-word phrases, and requires either:
- *   (a) at least one match in the TITLE alone, OR
- *   (b) at least TWO distinct phrase matches in the description
- * — one stray phrase in thousands of words of boilerplate isn't a reliable
- * signal by itself.
- */
- 
 const CATEGORY_KEYWORDS = [
   { category: "STEM", keywords: ["stem", "science", "math", "computer science", "engineering"] },
   { category: "Literacy", keywords: ["literacy", "reading", "early literacy"] },
