@@ -90,41 +90,69 @@ const AMOUNT_WEIGHT = 0.3;
 const MAX_MATCHES_PER_DISTRICT = 30; // store the top N, not all ~600 grants x 181 districts
 
 /**
- * Checks whether a grant's eligibility text actually allows school districts
- * to apply, independent of whether its category/focus_area tags look like a
- * good topical fit. A grant can be perfectly on-topic (e.g. tagged "stem")
- * while being restricted to universities, individuals, or nonprofits only —
- * tag overlap alone can't catch that, so we read the real eligibility text.
+ * STRICT ELIGIBILITY + DEADLINE FILTER
  *
- * Returns a multiplier (0-1) applied to the final match score:
- *   1.0  = clearly open to districts, or no eligibility text to judge from
- *   0.1  = eligibility text clearly excludes districts (heavily down-ranked,
- *          not fully removed, in case the wording is ambiguous in practice)
+ * Unlike a score penalty, a grant that school districts clearly cannot apply
+ * for is REMOVED from the candidate list before ranking, so it can never
+ * show up in a district's top 30. Rules, in order:
+ *   1. Deadline already passed            -> excluded.
+ *   2. No eligibility text                -> kept (missing data is not a "no").
+ *   3. Text names districts/K-12/LEA/BOCES/charter schools, or is open to any
+ *      applicant ("unrestricted")         -> kept.
+ *   4. Text names only other applicant types (faith-based, universities,
+ *      nonprofits, tribes, individuals, businesses, state/city/county
+ *      governments) and no district       -> excluded.
+ *   5. Anything else (ambiguous wording)  -> kept.
  */
-const DISTRICT_POSITIVE_SIGNALS = [
-  "school district", "local education agency", " lea ", "k-12", "k12",
-  "public school", "boces", "charter school", "school board",
-  "public school district", "education agency",
+const DISTRICT_POSITIVE_PATTERNS = [
+  /school district/, /independent school district/, /local education agenc/,
+  /\blea\b/, /\bk-?12\b/, /public school/, /\bboces\b/, /charter school/,
+  /school board/, /education agenc/, /unrestricted/, /any type of recipient/,
+  /open to all/, /elementary and secondary/, /\bschools?\b.{0,20}\beligible/,
 ];
-const NON_DISTRICT_EXCLUSIVE_SIGNALS = [
-  "institutions of higher education", "higher education institution",
-  "college or university", "university only", "universities only",
-  "nonprofit organizations only", "501(c)(3) organizations only",
-  "individual applicants only", "individuals only", "state agencies only",
-  "tribal governments only", "research institutions only",
+const NON_DISTRICT_PATTERNS = [
+  // faith-based
+  /faith[- ]based/, /\bchurch(es)?\b/, /house[s]? of worship/, /religious/, /congregation/, /\bministr(y|ies)\b/,
+  // higher education / research
+  /institutions? of higher education/, /higher education/, /universit(y|ies)/,
+  /\bcolleges?\b(?!\s*(and|&|-)\s*career)(?!\s*(readiness|ready))/, /graduate student/, /research institution/,
+  // nonprofits / for-profit / individuals
+  /nonprofit/, /non-profit/, /501\(c\)/, /for-profit/, /small business/, /\bindividuals?\b/,
+  /\bbusinesses\b/, /\bcompan(y|ies)\b/,
+  // other governments
+  /tribal/, /native american tribes/, /state governments?/, /county governments?/,
+  /city or township/, /municipal/, /state agenc/,
 ];
 
-function eligibilityFitMultiplier(grant) {
-  const text = (grant.eligibility_requirements || "").toLowerCase();
-  if (!text) return 1; // no eligibility text to judge from — stay neutral, don't penalize missing data
+function parseDeadline(grant) {
+  if (grant.deadline_date) {
+    const d = new Date(grant.deadline_date + "T23:59:59");
+    if (!isNaN(d)) return d;
+  }
+  const text = grant.deadline_text || "";
+  const m = text.match(/([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/);
+  if (!m) return null;
+  const d = new Date(`${m[1]} ${m[2]}, ${m[3]} 23:59:59`);
+  return isNaN(d) ? null : d;
+}
 
-  const hasPositive = DISTRICT_POSITIVE_SIGNALS.some((s) => text.includes(s));
-  if (hasPositive) return 1;
+function isExpired(grant, now = new Date()) {
+  const d = parseDeadline(grant);
+  return d != null && d < now;
+}
 
-  const hasExclusiveNegative = NON_DISTRICT_EXCLUSIVE_SIGNALS.some((s) => text.includes(s));
-  if (hasExclusiveNegative) return 0.1;
+function eligibilityVerdict(grant) {
+  const text = ((grant.eligibility_requirements || "") + "").toLowerCase();
+  if (!text.trim()) return { allowed: true, reason: "no eligibility text" };
+  if (DISTRICT_POSITIVE_PATTERNS.some((p) => p.test(text))) return { allowed: true, reason: "names districts/K-12 or open to all" };
+  const hit = NON_DISTRICT_PATTERNS.find((p) => p.test(text));
+  if (hit) return { allowed: false, reason: `only other applicant types (${hit})` };
+  return { allowed: true, reason: "ambiguous eligibility wording" };
+}
 
-  return 1; // ambiguous wording — don't penalize on uncertain signal alone
+function isCandidateGrant(grant, now = new Date()) {
+  if (isExpired(grant, now)) return false;
+  return eligibilityVerdict(grant).allowed;
 }
 
 function computeNeedLevels(district, benchmark) {
@@ -152,19 +180,14 @@ function computeMatchScore(district, grant, benchmark, maxGrantAmount) {
   const amount = grant.possible_funding_amount || 0;
   const amountComponent = Math.log10(amount + 1) / Math.log10(maxGrantAmount + 1);
 
-  const rawScore = NEED_WEIGHT * needComponent + AMOUNT_WEIGHT * amountComponent;
-  const eligMultiplier = eligibilityFitMultiplier(grant);
-  const matchScore = rawScore * eligMultiplier;
+  const matchScore = NEED_WEIGHT * needComponent + AMOUNT_WEIGHT * amountComponent;
 
   // Build a short, human-readable reason string for transparency
   const matchedDims = levels.filter((dim) => dim.score != null && dim.score >= 2 && dim.tags.some((t) => focusAreas.includes(t)));
   const reasonParts = matchedDims.map((dim) => `${dim.label.toLowerCase()} (${dim.score === 3 ? "high" : "medium"} need)`);
-  let matchReason = reasonParts.length
+  const matchReason = reasonParts.length
     ? `Matches on: ${reasonParts.join(", ")}`
     : "General fit based on grant size; no specific need-area overlap found";
-  if (eligMultiplier < 1) {
-    matchReason += " — CAUTION: eligibility text suggests this may not be open to school districts, verify before applying";
-  }
 
   return { matchScore: Math.round(matchScore * 1000) / 1000, matchReason };
 }
@@ -173,8 +196,13 @@ export async function computeAllMatches() {
   const { data: districts, error: dError } = await supabase.from("districts").select("*");
   if (dError) throw new Error(`Failed to load districts: ${dError.message}`);
 
-  const { data: grants, error: gError } = await supabase.from("grants").select("*").eq("status", "active");
+  const { data: allGrants, error: gError } = await supabase.from("grants").select("*").eq("status", "active");
   if (gError) throw new Error(`Failed to load grants: ${gError.message}`);
+
+  const now = new Date();
+  const grants = (allGrants || []).filter((g) => isCandidateGrant(g, now));
+  const expiredCount = (allGrants || []).filter((g) => isExpired(g, now)).length;
+  console.log(`[matchGrants] ${allGrants.length} active grants: ${expiredCount} expired, ${allGrants.length - grants.length - expiredCount} not open to districts (excluded), ${grants.length} kept.`);
 
   const districtsWithSetting = (districts || []).map((d) => ({
     ...d,
@@ -233,3 +261,4 @@ export async function upsertMatches(matchRows) {
 
   return { inserted, failed };
 }
+export { isCandidateGrant, isExpired, eligibilityVerdict, parseDeadline };
